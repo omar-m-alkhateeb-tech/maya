@@ -1,98 +1,67 @@
-"use client";
-import { useActionState, useState } from "react";
-import { Eye, EyeOff, ArrowLeft } from "lucide-react";
-import { authenticate } from "@/app/lib/actions";
-export default function LoginForm({ target }: { target: string }) {
-  const [register, setRegister] = useState(false);
+import { lusitana } from '@/app/ui/fonts';
+import {
+  AtSymbolIcon,
+  KeyIcon,
+  ExclamationCircleIcon,
+} from '@heroicons/react/24/outline';
+import { ArrowRightIcon } from '@heroicons/react/20/solid';
+import { Button } from './button';
+
+export default function LoginForm() {
   return (
-    <div className="authBox">
-      <h1>{register ? "إنشاء حساب" : "تسجيل الدخول"}</h1>
-      <p>
-        {target === "/cart"
-          ? "أكمل دخولك للعودة إلى حقيبة التسوق."
-          : "تابع طلباتك واحفظ مشترياتك التجريبية."}
-      </p>
-      <Form key={String(register)} target={target} register={register} />
-      <button className="under" onClick={() => setRegister(!register)}>
-        {register ? "لديك حساب؟ سجّل الدخول" : "مستخدم جديد؟ أنشئ حسابًا"}
-      </button>
-    </div>
-  );
-}
-function Form({ target, register }: { target: string; register: boolean }) {
-  const [error, action, busy] = useActionState(authenticate, "");
-  const [show, setShow] = useState(false);
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
-  return (
-    <form action={action} className="authForm">
-      <input type="hidden" name="redirectTo" value={target} />
-      <input
-        type="hidden"
-        name="mode"
-        value={register ? "register" : "login"}
-      />
-      {register && (
-        <label>
-          الاسم
-          <input
-            name="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoComplete="name"
-            required
-            minLength={2}
-            maxLength={64}
-          />
-        </label>
-      )}
-      <label>
-        البريد الإلكتروني
-        <input
-          name="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          type="email"
-          autoComplete="email"
-          dir="ltr"
-          placeholder="you@example.com"
-          required
-          maxLength={160}
-        />
-      </label>
-      <label>
-        كلمة المرور
-        <span className="pass">
-          <input
-            name="password"
-            type={show ? "text" : "password"}
-            autoComplete={register ? "new-password" : "current-password"}
-            dir="ltr"
-            minLength={8}
-            maxLength={72}
-            required
-          />
-          <button
-            type="button"
-            aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
-            onClick={() => setShow(!show)}
-          >
-            {show ? <EyeOff size={18} /> : <Eye size={18} />}
-          </button>
-        </span>
-        {register && (
-          <small>استخدم 8 أحرف على الأقل وكلمة مرور خاصة بالتجربة.</small>
-        )}
-      </label>
-      {error && (
-        <p role="alert" className="alert">
-          {error}
-        </p>
-      )}
-      <button className="btn" disabled={busy}>
-        {busy ? "لحظة من فضلك…" : register ? "إنشاء حساب" : "تسجيل الدخول"}
-        <ArrowLeft size={18} />
-      </button>
+    <form className="space-y-3">
+      <div className="flex-1 rounded-lg bg-gray-50 px-6 pb-4 pt-8">
+        <h1 className={`${lusitana.className} mb-3 text-2xl`}>
+          Please log in to continue.
+        </h1>
+        <div className="w-full">
+          <div>
+            <label
+              className="mb-3 mt-5 block text-xs font-medium text-gray-900"
+              htmlFor="email"
+            >
+              Email
+            </label>
+            <div className="relative">
+              <input
+                className="peer block w-full rounded-md border border-gray-200 py-[9px] pl-10 text-sm outline-2 placeholder:text-gray-500"
+                id="email"
+                type="email"
+                name="email"
+                placeholder="Enter your email address"
+                required
+              />
+              <AtSymbolIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900" />
+            </div>
+          </div>
+          <div className="mt-4">
+            <label
+              className="mb-3 mt-5 block text-xs font-medium text-gray-900"
+              htmlFor="password"
+            >
+              Password
+            </label>
+            <div className="relative">
+              <input
+                className="peer block w-full rounded-md border border-gray-200 py-[9px] pl-10 text-sm outline-2 placeholder:text-gray-500"
+                id="password"
+                type="password"
+                name="password"
+                placeholder="Enter password"
+                required
+                minLength={6}
+              />
+              <KeyIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900" />
+            </div>
+          </div>
+        </div>
+        <Button className="mt-4 w-full">
+          Log in <ArrowRightIcon className="ml-auto h-5 w-5 text-gray-50" />
+        </Button>
+        <div className="flex h-8 items-end space-x-1">
+          {/* Add form errors here */}
+        </div>
+      </div>
     </form>
   );
 }

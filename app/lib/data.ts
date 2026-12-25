@@ -1,86 +1,218 @@
-import "server-only";
-import { database } from "./db";
-import { requireUser } from "./user";
-import type { Product } from "./store";
-import { searchPattern } from "./validation.mjs";
-import { connection } from "next/server";
+import postgres from 'postgres';
+import {
+  CustomerField,
+  CustomersTableType,
+  InvoiceForm,
+  InvoicesTable,
+  LatestInvoiceRaw,
+  Revenue,
+} from './definitions';
+import { formatCurrency } from './utils';
 
-export type Filters = {
-  query: string;
-  category: string;
-  sort: string;
-  page: number;
-};
-const pageSize = 8;
+const sql = postgres(process.env.POSTGRES_URL!, { ssl: 'require' });
 
-export async function catalog({ query, category, sort, page }: Filters) {
-  await connection();
-  const sql = database();
-  const pattern = searchPattern(query);
-  const where = sql`WHERE (title ILIKE ${pattern} OR color ILIKE ${pattern} OR slug ILIKE ${pattern})
-      AND (${category}::text='' OR category=${category})`;
-  const order =
-    sort === "low"
-      ? sql`price, position`
-      : sort === "high"
-        ? sql`price DESC, position`
-        : sql`position`;
-  const [count] = await sql`SELECT count(*)::int AS n FROM products ${where}`;
-  const pages = Math.max(1, Math.ceil(count.n / pageSize));
-  const current = Math.min(pages, page);
-  const items = await sql<Product[]>`SELECT * FROM products ${where}
-    ORDER BY ${order} LIMIT ${pageSize} OFFSET ${(current - 1) * pageSize}`;
-  return { items, current, pages, total: count.n };
-}
-export async function getProduct(slug: string) {
-  await connection();
-  const sql = database();
-  const [product] = await sql<
-    Product[]
-  >`SELECT * FROM products WHERE slug=${slug}`;
-  return product;
-}
-export async function products(limit = 100) {
-  await connection();
-  const sql = database();
-  return sql<
-    Product[]
-  >`SELECT * FROM products ORDER BY position LIMIT ${limit}`;
-}
-export async function stats() {
-  const user = await requireUser();
-  const sql = database();
-  const [row] =
-    await sql`SELECT count(*)::int AS orders, coalesce(sum(total),0)::int AS total,
-    (SELECT coalesce(sum(quantity),0)::int FROM order_items JOIN orders o ON o.id=order_id WHERE o.user_id=${user.id}) AS pieces
-    FROM orders WHERE user_id=${user.id}`;
-  return row;
+export async function fetchRevenue() {
+  try {
+    // Artificially delay a response for demo purposes.
+    // Don't do this in production :)
+
+    // console.log('Fetching revenue data...');
+    // await new Promise((resolve) => setTimeout(resolve, 3000));
+
+    const data = await sql<Revenue[]>`SELECT * FROM revenue`;
+
+    // console.log('Data fetch completed after 3 seconds.');
+
+    return data;
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to fetch revenue data.');
+  }
 }
 
-type Purchase = {
-  id: number;
-  date: string;
-  total: number;
-  lines: {
-    quantity: number;
-    title: string;
-    slug: string;
-    size: string;
-    price: number;
-  }[];
-};
-export async function purchases(page: number, limit = 5) {
-  const user = await requireUser();
-  const sql = database();
-  const [count] =
-    await sql`SELECT count(*)::int AS n FROM orders WHERE user_id=${user.id}`;
-  const pages = Math.max(1, Math.ceil(count.n / limit));
-  const current = Math.min(pages, page);
-  const orders = await sql<Purchase[]>`
-    SELECT o.id,to_char(o.placed_at AT TIME ZONE 'Asia/Hebron','DD/MM/YYYY') AS date,o.total,
-    json_agg(json_build_object('slug',p.slug,'title',p.title,'size',i.size,'price',i.price,'quantity',i.quantity)
-    ORDER BY p.position,i.size) AS lines
-    FROM orders o JOIN order_items i ON o.id=i.order_id JOIN products p ON p.slug=i.slug
-    WHERE o.user_id=${user.id} GROUP BY o.id ORDER BY o.id DESC LIMIT ${limit} OFFSET ${(current - 1) * limit}`;
-  return { orders, current, pages };
+export async function fetchLatestInvoices() {
+  try {
+    const data = await sql<LatestInvoiceRaw[]>`
+      SELECT invoices.amount, customers.name, customers.image_url, customers.email, invoices.id
+      FROM invoices
+      JOIN customers ON invoices.customer_id = customers.id
+      ORDER BY invoices.date DESC
+      LIMIT 5`;
+
+    const latestInvoices = data.map((invoice) => ({
+      ...invoice,
+      amount: formatCurrency(invoice.amount),
+    }));
+    return latestInvoices;
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to fetch the latest invoices.');
+  }
+}
+
+export async function fetchCardData() {
+  try {
+    // You can probably combine these into a single SQL query
+    // However, we are intentionally splitting them to demonstrate
+    // how to initialize multiple queries in parallel with JS.
+    const invoiceCountPromise = sql`SELECT COUNT(*) FROM invoices`;
+    const customerCountPromise = sql`SELECT COUNT(*) FROM customers`;
+    const invoiceStatusPromise = sql`SELECT
+         SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END) AS "paid",
+         SUM(CASE WHEN status = 'pending' THEN amount ELSE 0 END) AS "pending"
+         FROM invoices`;
+
+    const data = await Promise.all([
+      invoiceCountPromise,
+      customerCountPromise,
+      invoiceStatusPromise,
+    ]);
+
+    const numberOfInvoices = Number(data[0][0].count ?? '0');
+    const numberOfCustomers = Number(data[1][0].count ?? '0');
+    const totalPaidInvoices = formatCurrency(data[2][0].paid ?? '0');
+    const totalPendingInvoices = formatCurrency(data[2][0].pending ?? '0');
+
+    return {
+      numberOfCustomers,
+      numberOfInvoices,
+      totalPaidInvoices,
+      totalPendingInvoices,
+    };
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to fetch card data.');
+  }
+}
+
+const ITEMS_PER_PAGE = 6;
+export async function fetchFilteredInvoices(
+  query: string,
+  currentPage: number,
+) {
+  const offset = (currentPage - 1) * ITEMS_PER_PAGE;
+
+  try {
+    const invoices = await sql<InvoicesTable[]>`
+      SELECT
+        invoices.id,
+        invoices.amount,
+        invoices.date,
+        invoices.status,
+        customers.name,
+        customers.email,
+        customers.image_url
+      FROM invoices
+      JOIN customers ON invoices.customer_id = customers.id
+      WHERE
+        customers.name ILIKE ${`%${query}%`} OR
+        customers.email ILIKE ${`%${query}%`} OR
+        invoices.amount::text ILIKE ${`%${query}%`} OR
+        invoices.date::text ILIKE ${`%${query}%`} OR
+        invoices.status ILIKE ${`%${query}%`}
+      ORDER BY invoices.date DESC
+      LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
+    `;
+
+    return invoices;
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to fetch invoices.');
+  }
+}
+
+export async function fetchInvoicesPages(query: string) {
+  try {
+    const data = await sql`SELECT COUNT(*)
+    FROM invoices
+    JOIN customers ON invoices.customer_id = customers.id
+    WHERE
+      customers.name ILIKE ${`%${query}%`} OR
+      customers.email ILIKE ${`%${query}%`} OR
+      invoices.amount::text ILIKE ${`%${query}%`} OR
+      invoices.date::text ILIKE ${`%${query}%`} OR
+      invoices.status ILIKE ${`%${query}%`}
+  `;
+
+    const totalPages = Math.ceil(Number(data[0].count) / ITEMS_PER_PAGE);
+    return totalPages;
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to fetch total number of invoices.');
+  }
+}
+
+export async function fetchInvoiceById(id: string) {
+  try {
+    const data = await sql<InvoiceForm[]>`
+      SELECT
+        invoices.id,
+        invoices.customer_id,
+        invoices.amount,
+        invoices.status
+      FROM invoices
+      WHERE invoices.id = ${id};
+    `;
+
+    const invoice = data.map((invoice) => ({
+      ...invoice,
+      // Convert amount from cents to dollars
+      amount: invoice.amount / 100,
+    }));
+
+    return invoice[0];
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to fetch invoice.');
+  }
+}
+
+export async function fetchCustomers() {
+  try {
+    const customers = await sql<CustomerField[]>`
+      SELECT
+        id,
+        name
+      FROM customers
+      ORDER BY name ASC
+    `;
+
+    return customers;
+  } catch (err) {
+    console.error('Database Error:', err);
+    throw new Error('Failed to fetch all customers.');
+  }
+}
+
+export async function fetchFilteredCustomers(query: string) {
+  try {
+    const data = await sql<CustomersTableType[]>`
+		SELECT
+		  customers.id,
+		  customers.name,
+		  customers.email,
+		  customers.image_url,
+		  COUNT(invoices.id) AS total_invoices,
+		  SUM(CASE WHEN invoices.status = 'pending' THEN invoices.amount ELSE 0 END) AS total_pending,
+		  SUM(CASE WHEN invoices.status = 'paid' THEN invoices.amount ELSE 0 END) AS total_paid
+		FROM customers
+		LEFT JOIN invoices ON customers.id = invoices.customer_id
+		WHERE
+		  customers.name ILIKE ${`%${query}%`} OR
+        customers.email ILIKE ${`%${query}%`}
+		GROUP BY customers.id, customers.name, customers.email, customers.image_url
+		ORDER BY customers.name ASC
+	  `;
+
+    const customers = data.map((customer) => ({
+      ...customer,
+      total_pending: formatCurrency(customer.total_pending),
+      total_paid: formatCurrency(customer.total_paid),
+    }));
+
+    return customers;
+  } catch (err) {
+    console.error('Database Error:', err);
+    throw new Error('Failed to fetch customer table.');
+  }
 }

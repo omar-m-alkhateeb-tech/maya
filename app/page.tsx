@@ -1,47 +1,33 @@
-import Link from "next/link";
-import Image from "next/image";
-import { ArrowLeft } from "lucide-react";
-import { Suspense } from "react";
-import { products } from "./lib/data";
-import { ProductGrid, LoadingGrid } from "./ui/products";
-import hero from "@/public/campaign.webp";
-import styles from "./home.module.css";
+import AcmeLogo from '@/app/ui/acme-logo';
+import { ArrowRightIcon } from '@heroicons/react/24/outline';
+import Link from 'next/link';
 
-async function Picks() {
-  return <ProductGrid items={await products(4)} />;
-}
-export default function Home() {
+export default function Page() {
   return (
-    <>
-      <section className={styles.hero}>
-        <Image
-          src={hero}
-          alt="بليزر بني وقميص بولو عاجي من مجموعة تشي ستايل"
-          fill
-          preload
-          placeholder="blur"
-          sizes="100vw"
-        />
-        <div className={styles.copy}>
-          <div className={styles.kicker}>المجموعة الجديدة</div>
-          <h1>أناقة كلّ يوم</h1>
-          <p>قصّات مريحة وألوان دافئة للنساء والرجال.</p>
-          <Link href="/shop" className="btn">
-            تسوّق الآن <ArrowLeft size={21} />
+    <main className="flex min-h-screen flex-col p-6">
+      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-52">
+        {/* <AcmeLogo /> */}
+      </div>
+      <div className="mt-4 flex grow flex-col gap-4 md:flex-row">
+        <div className="flex flex-col justify-center gap-6 rounded-lg bg-gray-50 px-6 py-10 md:w-2/5 md:px-20">
+          <p className={`text-xl text-gray-800 md:text-3xl md:leading-normal`}>
+            <strong>Welcome to Acme.</strong> This is the example for the{' '}
+            <a href="https://nextjs.org/learn/" className="text-blue-500">
+              Next.js Learn Course
+            </a>
+            , brought to you by Vercel.
+          </p>
+          <Link
+            href="/login"
+            className="flex items-center gap-5 self-start rounded-lg bg-blue-500 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-blue-400 md:text-base"
+          >
+            <span>Log in</span> <ArrowRightIcon className="w-5 md:w-6" />
           </Link>
         </div>
-      </section>
-      <section className="wrap picks">
-        <div className="sectionHead">
-          <h2>اختياراتنا لك</h2>
-          <Link className="more" href="/shop">
-            عرض الكل <ArrowLeft size={17} />
-          </Link>
+        <div className="flex items-center justify-center p-6 md:w-3/5 md:px-28 md:py-12">
+          {/* Add Hero Images Here */}
         </div>
-        <Suspense fallback={<LoadingGrid />}>
-          <Picks />
-        </Suspense>
-      </section>
-    </>
+      </div>
+    </main>
   );
 }
