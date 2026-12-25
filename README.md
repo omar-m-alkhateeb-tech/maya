@@ -1,5 +1,7 @@
 # chiestyle
 
+[فتح المتجر على Render](https://chiestyle-asc7.onrender.com) · [تصفّح الملابس](https://chiestyle-asc7.onrender.com/shop) · [تسجيل الدخول أو إنشاء حساب](https://chiestyle-asc7.onrender.com/login)
+
 متجر ملابس عربي للنساء والرجال مبني باستخدام Next.js App Router وTypeScript وPostgreSQL. يحوّل أفكار لوحة المعلومات في [دورة Next.js Learn](https://nextjs.org/learn) إلى كتالوج ملابس وصفحة حساب للمتسوّق. لغة الواجهة عربية والأسعار بالشيكل. يضم الكتالوج 18 قطعة تجريبية وصورًا مولّدة لهذا المشروع.
 
 ## تجربة المشروع
